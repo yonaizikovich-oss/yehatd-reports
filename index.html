@@ -704,6 +704,7 @@ a{color:inherit;text-decoration:inherit}
 
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
         <h3 class="text-sm font-bold text-slate-800">פרוטוקולים שמורים בפרויקט זה</h3>
+        <p class="text-xs text-slate-500">בכל שליחה ב-WhatsApp, במייל / Outlook או בשיתוף PDF ישיר הפרוטוקול נשמר כאן אוטומטית לפני השליחה — בלי כפילויות ובלי יצירת משימות נוספות.</p>
         <div id="savedProtocolsList" class="space-y-2 text-sm"></div>
       </div>
     </section>
@@ -2019,14 +2020,14 @@ a{color:inherit;text-decoration:inherit}
         : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
     }
 
-    function showToast(msg, type = 'info') {
+    function showToast(msg, type = 'info', durationMs = 3000) {
       const box = document.getElementById('toast');
       box.textContent = msg;
       box.className = 'fixed top-14 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white text-center transition-all ' +
         (type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-700' : 'bg-slate-800');
       box.classList.remove('hidden');
       clearTimeout(box._timer);
-      box._timer = setTimeout(() => box.classList.add('hidden'), 3000);
+      box._timer = setTimeout(() => box.classList.add('hidden'), durationMs);
     }
 
     
@@ -2587,14 +2588,25 @@ a{color:inherit;text-decoration:inherit}
         box.innerHTML = '<p class="text-xs text-slate-400">עדיין לא נשמרו פרוטוקולים לפרויקט זה.</p>';
         return;
       }
-      box.innerHTML = proj.protocols.slice().reverse().map(pr => `
+      const channelLabel = ch => ch === 'whatsapp' ? 'WhatsApp' : ch === 'email' ? 'מייל / Outlook' : ch === 'pdf-share' ? 'שיתוף PDF ישיר' : (ch || '');
+      const fmtDateTime = iso => {
+        const d = new Date(iso);
+        return isNaN(d.getTime()) ? '' : d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      };
+      box.innerHTML = proj.protocols.slice().reverse().map(pr => {
+        const savedMeta = pr.savedAt
+          ? `${pr.autoSavedOnSend ? 'נשמר אוטומטית בשליחה' : 'נשמר'}: ${fmtDateTime(pr.savedAt)}${channelLabel(pr.lastSendChannel || pr.sendChannel) ? ' · ' + channelLabel(pr.lastSendChannel || pr.sendChannel) : ''}${pr.lastSentAt && pr.lastSentAt !== pr.savedAt ? ' · נשלח שוב: ' + fmtDateTime(pr.lastSentAt) : ''}`
+          : '';
+        return `
         <div class="border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
           <div>
             <div class="font-bold text-slate-800">${escapeHtml(pr.reportType)} מס' ${escapeHtml(pr.reportNumber)}</div>
             <div class="text-xs text-slate-500">${escapeHtml(pr.reportDate)} · ${escapeHtml(pr.reportLocation)}</div>
+            ${savedMeta ? `<div class="text-xs text-teal-800">${escapeHtml(savedMeta)}</div>` : ''}
           </div>
           <button type="button" data-action="load-protocol" data-id="${escapeHtml(pr.id)}" class="bg-white border border-slate-300 text-xs font-bold px-3 py-1.5 rounded-lg">פתח לתצוגה</button>
-        </div>`).join('');
+        </div>`;
+      }).join('');
     }
 
     function renderTasks() {
@@ -3262,6 +3274,7 @@ a{color:inherit;text-decoration:inherit}
       const proj = getActiveProject();
       const copy = JSON.parse(JSON.stringify(getDraft()));
       copy.id = 'pr' + Date.now();
+      copy.savedAt = new Date().toISOString();
       proj.protocols.push(copy);
       let added = 0;
       getDraft().sections.forEach(s => {
@@ -3375,6 +3388,53 @@ a{color:inherit;text-decoration:inherit}
     document.getElementById('btnExitPreviewTop').addEventListener('click', () => document.getElementById('previewModal').classList.add('hidden'));
     document.getElementById('btnExitPreviewBottom').addEventListener('click', () => document.getElementById('previewModal').classList.add('hidden'));
 
+    // שמירה אוטומטית של הפרוטוקול בכל שליחה (WhatsApp / מייל / שיתוף PDF) — לפני פתיחת השליחה החיצונית,
+    // בלי כפילויות לאותו תוכן שלא השתנה ובלי יצירת משימות (העברת משימות נשארת בכפתור הידני בלבד)
+    function protocolContentKey(proto) {
+      const ignored = ['id', 'savedAt', 'sentAt', 'lastSentAt', 'sendChannel', 'lastSendChannel', 'autoSavedOnSend'];
+      const strip = v => {
+        if (Array.isArray(v)) return v.map(strip);
+        if (v && typeof v === 'object') {
+          const out = {};
+          Object.keys(v).sort().forEach(k => { if (!ignored.includes(k)) out[k] = strip(v[k]); });
+          return out;
+        }
+        return v;
+      };
+      return JSON.stringify(strip(proto || {}));
+    }
+
+    function autoSaveProtocolOnSend(channel) {
+      try {
+        const proj = ensureProjectData(getActiveProject());
+        // שומרים בדיוק את מה שנשלח: הפרוטוקול שבתצוגה המקדימה, או הטיוטה הנוכחית
+        const source = (!document.getElementById('previewModal').classList.contains('hidden') && currentPreviewData) ? currentPreviewData : getDraft();
+        const nowIso = new Date().toISOString();
+        const key = protocolContentKey(source);
+        const existing = proj.protocols.find(pr => protocolContentKey(pr) === key);
+        if (existing) {
+          existing.lastSentAt = nowIso;
+          existing.lastSendChannel = channel;
+        } else {
+          const copy = JSON.parse(JSON.stringify(source));
+          copy.id = 'pr' + Date.now() + Math.random().toString(16).slice(2, 6);
+          copy.savedAt = nowIso;
+          copy.sentAt = nowIso;
+          copy.lastSentAt = nowIso;
+          copy.sendChannel = channel;
+          copy.lastSendChannel = channel;
+          copy.autoSavedOnSend = true;
+          proj.protocols.push(copy);
+        }
+        const saved = saveState();
+        renderSavedProtocols();
+        if (saved) showToast(existing ? 'הפרוטוקול כבר שמור — לא נוצר עותק כפול' : 'הפרוטוקול נשמר אוטומטית לפני השליחה', 'success', 5000);
+        return saved;
+      } catch (e) {
+        return false;
+      }
+    }
+
     document.getElementById('btnExportPDF').addEventListener('click', async () => {
       showToast('מכין קובץ PDF...');
       try {
@@ -3384,6 +3444,7 @@ a{color:inherit;text-decoration:inherit}
       } catch (e) { showToast('הפקת ה-PDF נכשלה (' + (e && e.message ? e.message : e) + ') — נסה שוב, או הורד Word / העתק טקסט', 'error'); }
     });
     document.getElementById('btnSharePDF').addEventListener('click', async () => {
+      autoSaveProtocolOnSend('pdf-share');
       try {
         const pdf = await buildPdfInstance();
         const blob = pdf.output('blob');
@@ -3401,8 +3462,9 @@ a{color:inherit;text-decoration:inherit}
     });
     document.getElementById('btnExportExcel').addEventListener('click', exportExcelReport);
     document.getElementById('btnCopyReportText').addEventListener('click', () => { copyTextFallback(buildPlainSummaryText()); showToast('הטקסט הועתק', 'success'); });
-    document.getElementById('btnSendWhatsApp').addEventListener('click', () => { const t = buildPlainSummaryText(); copyTextFallback(t); window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(t)}`, '_blank', 'noopener,noreferrer'); });
+    document.getElementById('btnSendWhatsApp').addEventListener('click', () => { autoSaveProtocolOnSend('whatsapp'); const t = buildPlainSummaryText(); copyTextFallback(t); window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(t)}`, '_blank', 'noopener,noreferrer'); });
     document.getElementById('btnSendOutlook').addEventListener('click', () => {
+      autoSaveProtocolOnSend('email');
       const proj = getActiveProject();
       const emails = proj.participants.filter(p => p.email).map(p => p.email).join(',');
       const mailLink = document.createElement('a');
