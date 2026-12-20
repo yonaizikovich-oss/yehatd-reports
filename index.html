@@ -2066,18 +2066,19 @@ a{color:inherit;text-decoration:inherit}
         'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY',`DESCRIPTION:${escIcs('תזכורת למחר: ' + summary)}`,'END:VALARM',
         'END:VEVENT','END:VCALENDAR'
       ].join('\r\n');
-      const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const opened = window.open(url, '_blank');
-      if (!opened) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `תזכורת_${dueDate}.ics`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+      const file = new File([icsLines], `תזכורת_${dueDate}.ics`, { type: 'text/calendar' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: summary }).catch(() => {});
+        showToast('בחר יומן / Calendar כדי להוסיף את ההתראה', 'success');
+        return;
       }
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const url = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(icsLines);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `תזכורת_${dueDate}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
       showToast('קובץ התזכורת נפתח — בחר את יומן העבודה ולחץ "הוסף"', 'success');
     }
 
