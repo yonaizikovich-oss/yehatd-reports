@@ -2047,35 +2047,21 @@ a{color:inherit;text-decoration:inherit}
         return;
       }
       const proj = getActiveProject();
-      const dClean = dueDate.replace(/-/g, '');
-      const uid = 'yated-' + Date.now() + '@yated-eng.local';
-      const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-      const summary = `בדיקת ביצוע: ${title} (${proj.name})`;
-      const escIcs = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-      const desc = [
-        `פרויקט: ${proj.name}`,
-        owner ? `אחראי לביצוע: ${owner}` : '',
-        extraDesc ? `פירוט: ${extraDesc}` : '',
-        'נוצר במערכת א. יהתד מהנדסים'
-      ].filter(Boolean).map(escIcs).join('\\n');
-      const icsLines = [
-        'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Yated Engineers//Field Protocol//HE','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
-        `UID:${uid}`,`DTSTAMP:${nowStamp}`,`DTSTART:${dClean}T080000`,`DTEND:${dClean}T083000`,
-        `SUMMARY:${escIcs(summary)}`,`DESCRIPTION:${desc}`,
-        'BEGIN:VALARM','TRIGGER:-PT0M','ACTION:DISPLAY',`DESCRIPTION:${escIcs(summary)}`,'END:VALARM',
-        'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY',`DESCRIPTION:${escIcs('תזכורת למחר: ' + summary)}`,'END:VALARM',
-        'END:VEVENT','END:VCALENDAR'
-      ].join('\r\n');
-      const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `תזכורת_${dueDate}.ics`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      showToast('קובץ התזכורת נפתח — בחר את יומן העבודה ולחץ "הוסף"', 'success');
+      const subject = `בדיקת ביצוע: ${String(title || 'משימה').slice(0, 60)}`;
+      const body = `${proj.name} | אחראי: ${owner || 'פיקוח'}`;
+      let start = new Date(`${dueDate}T08:00:00+02:00`);
+      if (start.getTime() <= Date.now()) {
+        start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        start.setHours(8, 0, 0, 0);
+      }
+      const end = new Date(start.getTime() + 30 * 60 * 1000);
+      const params = new URLSearchParams({
+        subject,
+        body,
+        startdt: start.toISOString(),
+        enddt: end.toISOString()
+      });
+      window.location.href = 'https://outlook.office.com/calendar/0/deeplink/compose?' + params.toString();
     }
 
     function checkDueTasksOnLoad() {
