@@ -2068,13 +2068,16 @@ a{color:inherit;text-decoration:inherit}
       ].join('\r\n');
       const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `תזכורת_${dueDate}.ics`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const opened = window.open(url, '_blank');
+      if (!opened) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `תזכורת_${dueDate}.ics`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       showToast('קובץ התזכורת נפתח — בחר את יומן העבודה ולחץ "הוסף"', 'success');
     }
 
