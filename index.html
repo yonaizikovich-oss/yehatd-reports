@@ -2047,11 +2047,11 @@ a{color:inherit;text-decoration:inherit}
         return;
       }
       const proj = getActiveProject();
-      const subject = `בדיקת ביצוע: ${title} (${proj.name})`;
+      const subject = `בדיקת ביצוע: ${title} (${proj.name})`.slice(0, 180);
       const body = [
         `פרויקט: ${proj.name}`,
         owner ? `אחראי לביצוע: ${owner}` : '',
-        extraDesc ? `פירוט: ${extraDesc}` : '',
+        extraDesc ? `פירוט: ${String(extraDesc).slice(0, 400)}` : '',
         'נוצר במערכת א. יהתד מהנדסים'
       ].filter(Boolean).join('\n');
       const params = new URLSearchParams({
