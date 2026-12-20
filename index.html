@@ -2047,55 +2047,22 @@ a{color:inherit;text-decoration:inherit}
         return;
       }
       const proj = getActiveProject();
-      const dClean = dueDate.replace(/-/g, '');
-      const uid = 'yated-' + Date.now() + '@yated-eng.local';
-      const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-      const summary = `בדיקת ביצוע: ${title} (${proj.name})`;
-      const escIcs = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-      const desc = [
+      const subject = `בדיקת ביצוע: ${title} (${proj.name})`;
+      const body = [
         `פרויקט: ${proj.name}`,
         owner ? `אחראי לביצוע: ${owner}` : '',
         extraDesc ? `פירוט: ${extraDesc}` : '',
         'נוצר במערכת א. יהתד מהנדסים'
-      ].filter(Boolean).map(escIcs).join('\\n');
-
-      const icsLines = [
-        'BEGIN:VCALENDAR',
-        'VERSION:2.0',
-        'PRODID:-//Yated Engineers//Field Protocol//HE',
-        'CALSCALE:GREGORIAN',
-        'METHOD:PUBLISH',
-        'BEGIN:VEVENT',
-        `UID:${uid}`,
-        `DTSTAMP:${nowStamp}`,
-        `DTSTART:${dClean}T080000`,
-        `DTEND:${dClean}T083000`,
-        `SUMMARY:${escIcs(summary)}`,
-        `DESCRIPTION:${desc}`,
-        'BEGIN:VALARM',
-        'TRIGGER:-PT0M',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${escIcs(summary)}`,
-        'END:VALARM',
-        'BEGIN:VALARM',
-        'TRIGGER:-P1D',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${escIcs('תזכורת למחר: ' + summary)}`,
-        'END:VALARM',
-        'END:VEVENT',
-        'END:VCALENDAR'
-      ].join('\r\n');
-
-      const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `תזכורת_${dueDate}.ics`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      showToast('קובץ התזכורת נפתח — לחץ "הוסף" לשמירה ביומן האייפון', 'success');
+      ].filter(Boolean).join('\n');
+      const params = new URLSearchParams({
+        subject,
+        body,
+        startdt: `${dueDate}T08:00:00`,
+        enddt: `${dueDate}T08:30:00`
+      });
+      const url = 'https://outlook.office.com/calendar/0/deeplink/compose?' + params.toString();
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast('נפתח אירוע מוכן ביומן העבודה באאוטלוק — לחץ "שמור"', 'success');
     }
 
     function checkDueTasksOnLoad() {
@@ -2573,7 +2540,7 @@ a{color:inherit;text-decoration:inherit}
               ✨ השלם / נתח תמונה עם AI
             </button>
             <button type="button" data-action="sec-calendar-reminder" data-id="${escapeHtml(sec.id)}" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-3.5 py-2 rounded-xl transition">
-              🔔 העבר סעיף ליומן לתזכורת
+              🔔 התראה ליומן העבודה
             </button>
           </div>
           ${sec.photos && sec.photos.length ? `<div class="flex flex-wrap gap-2">${sec.photos.map((ph, pIdx) => `<div class="relative"><img src="${safePhotoSrc(ph)}" alt="תמונה" class="h-20 w-20 object-cover rounded-lg border border-slate-300" /><button type="button" data-action="del-photo" data-id="${escapeHtml(sec.id)}" data-pidx="${pIdx}" class="absolute -top-1.5 -left-1.5 bg-rose-600 text-white rounded-full w-5 h-5 text-[10px] font-bold">✕</button></div>`).join('')}</div>` : ''}
@@ -2641,7 +2608,7 @@ a{color:inherit;text-decoration:inherit}
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <select data-action="task-owner-select" data-id="${escapeHtml(t.id)}" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">${buildOwnerSelectOptions(t.owner || '')}</select>
             <input type="date" data-action="task-duedate-edit" data-id="${escapeHtml(t.id)}" value="${escapeHtml(t.dueDate || '')}" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
-            <button type="button" data-action="task-calendar-reminder" data-id="${escapeHtml(t.id)}" title="הוסף התראה ליומן האייפון" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-2.5 py-1.5 rounded-lg">🔔 התראה ליומן</button>
+            <button type="button" data-action="task-calendar-reminder" data-id="${escapeHtml(t.id)}" title="הוסף התראה ליומן העבודה באאוטלוק" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-2.5 py-1.5 rounded-lg">🔔 התראה ליומן העבודה</button>
             <button type="button" data-action="delete-task" data-id="${escapeHtml(t.id)}" class="bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-bold px-3 py-1.5 rounded-lg">🗑 מחק משימה</button>
           </div>
         </div>`;
